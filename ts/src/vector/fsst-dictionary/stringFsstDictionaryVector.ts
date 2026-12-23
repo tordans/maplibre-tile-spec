@@ -13,6 +13,8 @@ export class StringFsstDictionaryVector extends VariableSizeVector<Uint8Array, s
     // TODO: extend from StringVector
     private symbolLengthBuffer?: Uint32Array;
     private decodedDictionary?: Uint8Array;
+    /** The string of each dictionary entry read so far, so that rows sharing an entry decode it once. */
+    private decodedValues?: (string | undefined)[];
 
     constructor(
         name: string,
@@ -40,9 +42,13 @@ export class StringFsstDictionaryVector extends VariableSizeVector<Uint8Array, s
         }
 
         const offset = this.indexBuffer[index];
-        const start = this.offsetBuffer[offset];
-        const end = this.offsetBuffer[offset + 1];
-        return decodeString(this.decodedDictionary, start, end);
+        this.decodedValues ??= new Array(this.offsetBuffer.length - 1);
+        let value = this.decodedValues[offset];
+        if (value === undefined) {
+            value = decodeString(this.decodedDictionary, this.offsetBuffer[offset], this.offsetBuffer[offset + 1]);
+            this.decodedValues[offset] = value;
+        }
+        return value;
     }
 
     private decodeDictionary(): Uint8Array {

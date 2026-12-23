@@ -1,6 +1,18 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import decodeTile from "../../mltDecoder.ts";
 import BitVector from "../flat/bitVector.ts";
 import { StringFsstDictionaryVector } from "./stringFsstDictionaryVector.ts";
+
+const TWO_FEATURES_SHARING_A_STRING = path.resolve(
+    import.meta.dirname,
+    "../../../../test/synthetic/0x01/props_offset_str_fsst.mlt",
+);
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe("StringFsstDictionaryVector", () => {
     let indexBuffer: Uint32Array;
@@ -34,5 +46,15 @@ describe("StringFsstDictionaryVector", () => {
             nullabilityBuffer,
         );
         expect(vector).toBeInstanceOf(StringFsstDictionaryVector);
+    });
+
+    it("decodes a string that two features share once", () => {
+        const [table] = decodeTile(readFileSync(TWO_FEATURES_SHARING_A_STRING));
+        const decode = vi.spyOn(TextDecoder.prototype, "decode");
+
+        const values = table.getFeatures().map((feature) => feature.properties.val);
+
+        expect(values).toEqual(["A".repeat(30), "A".repeat(30)]);
+        expect(decode).toHaveBeenCalledTimes(1);
     });
 });

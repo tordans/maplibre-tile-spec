@@ -3,6 +3,9 @@ import type BitVector from "../flat/bitVector.ts";
 import { decodeString } from "../../decoding/decodingUtils.ts";
 
 export class StringDictionaryVector extends VariableSizeVector<Uint8Array, string> {
+    /** The string of each dictionary entry read so far, so that rows sharing an entry decode it once. */
+    private decodedValues?: (string | undefined)[];
+
     constructor(
         name: string,
         private readonly indexBuffer: Uint32Array,
@@ -16,8 +19,12 @@ export class StringDictionaryVector extends VariableSizeVector<Uint8Array, strin
 
     protected getValueFromBuffer(index: number): string {
         const offset = this.indexBuffer[index];
-        const start = this.offsetBuffer[offset];
-        const end = this.offsetBuffer[offset + 1];
-        return decodeString(this.dataBuffer, start, end);
+        this.decodedValues ??= new Array(this.offsetBuffer.length - 1);
+        let value = this.decodedValues[offset];
+        if (value === undefined) {
+            value = decodeString(this.dataBuffer, this.offsetBuffer[offset], this.offsetBuffer[offset + 1]);
+            this.decodedValues[offset] = value;
+        }
+        return value;
     }
 }
