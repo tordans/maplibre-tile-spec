@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import IntWrapper from "./intWrapper.ts";
-import { decodeString, decodeSharedDictionary } from "./stringDecoder.ts";
+import { decodeString, decodeSharedDictionary, skipSharedDictionary } from "./stringDecoder.ts";
 import { encodePlainStrings, encodeDictionaryStrings } from "../encoding/stringEncoder.ts";
 import { concatenateBuffers } from "../encoding/encodingUtils.ts";
 import { createStream } from "../encoding/streamEncoder.ts";
@@ -606,5 +606,15 @@ describe("decodeSharedDictionary", () => {
             expect(offset.get()).toBeGreaterThan(initialOffset);
             expect(offset.get()).toBe(completeencodedStrings.length);
         });
+    });
+});
+
+describe("skipSharedDictionary", () => {
+    it("throws when the data ends before the dictionary does", () => {
+        const { lengthStream } = encodeSharedDictionary(["apple", "banana"]);
+
+        expect(() => skipSharedDictionary(lengthStream, new IntWrapper(0), "fruit:", 1)).toThrow(
+            new Error('Incomplete shared dictionary for column "fruit:"'),
+        );
     });
 });

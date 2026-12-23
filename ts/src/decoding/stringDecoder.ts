@@ -294,3 +294,26 @@ export function decodeSharedDictionary(
 
     return stringDictionaryVectors;
 }
+
+/** Moves `offset` past a shared dictionary column and its children, reading only the headers of their streams. */
+export function skipSharedDictionary(
+    data: Uint8Array,
+    offset: IntWrapper,
+    columnName: string,
+    childCount: number,
+): void {
+    let dictionarySkipped = false;
+    while (!dictionarySkipped) {
+        if (offset.get() >= data.length) {
+            throw new Error(`Incomplete shared dictionary for column "${columnName}"`);
+        }
+        const { logicalStreamType, byteLength } = decodeStreamMetadata(data, offset);
+        offset.add(byteLength);
+        dictionarySkipped =
+            DictionaryType.SINGLE === logicalStreamType.dictionaryType ||
+            DictionaryType.SHARED === logicalStreamType.dictionaryType;
+    }
+    for (let i = 0; i < childCount; i++) {
+        skipColumn(decodeVarintInt32(data, offset, 1)[0], data, offset);
+    }
+}

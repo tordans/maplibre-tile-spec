@@ -15,10 +15,23 @@ import {
     decodeString,
     decodeUint32sLE,
     decodeUint64sLE,
+    skipColumn,
 } from "./decodingUtils.ts";
+import { encodeSharedDictionary } from "./decodingTestUtils.ts";
 import IntWrapper from "./intWrapper.ts";
 
 describe("decodingUtils", () => {
+    describe("skipColumn", () => {
+        it("stops at the end of the data when the column announces more streams", () => {
+            const { lengthStream } = encodeSharedDictionary(["apple"]);
+            const offset = new IntWrapper(0);
+
+            skipColumn(2, lengthStream, offset);
+
+            expect(offset.get()).toBe(lengthStream.length);
+        });
+    });
+
     describe("decodeFloatsLE", () => {
         it("should decode float values from little-endian bytes", () => {
             const data = new Float32Array([1.5, 2.5]);

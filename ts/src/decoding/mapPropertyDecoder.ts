@@ -6,7 +6,7 @@ import { decodeStreamMetadata } from "../metadata/tile/streamMetadataDecoder.ts"
 import { PhysicalStreamType } from "../metadata/tile/physicalStreamType.ts";
 import { MapMask } from "../metadata/tile/mapMask.ts";
 import { MapControlValue } from "../metadata/tile/mapControlValue.ts";
-import { decodeBooleanRle, decodeDoublesLE, decodeFloatsLE } from "./decodingUtils.ts";
+import { decodeBooleanRle, decodeDoublesLE, decodeFloatsLE, skipColumn } from "./decodingUtils.ts";
 import {
     decodeSignedInt32Stream,
     decodeSignedInt64Stream,
@@ -72,10 +72,22 @@ export function decodeMapPropertyColumn(
 }
 
 /**
+ * Moves `offset` past a nested property (MAP) column, reading only the headers of its streams.
+ * The length stream comes first, then the string streams, which their own count byte precedes.
+ */
+export function skipMapPropertyColumn(data: Uint8Array, offset: IntWrapper, numStreams: number): void {
+    const dictionaryMask = data[offset.get()];
+    offset.add(1);
+    skipColumn(1, data, offset);
+    if (dictionaryMask & MapMask.STRING) offset.add(1);
+    skipColumn(numStreams - 1, data, offset);
+}
+
+/**
  * A single map column carries its own name. A shared column carries one child per sibling, whose
  * full name is the parent name followed by the child name.
  */
-function getMapColumnNames(columnMetadata: Column): string[] {
+export function getMapColumnNames(columnMetadata: Column): string[] {
     const children = columnMetadata.type === "complexType" ? columnMetadata.complexType.children : undefined;
     if (!children || children.length === 0) {
         return [columnMetadata.name];

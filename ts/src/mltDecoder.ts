@@ -20,7 +20,7 @@ import { Int64FlatVector } from "./vector/flat/int64FlatVector.ts";
 import { Int64SequenceVector } from "./vector/sequence/int64SequenceVector.ts";
 import type { IdVector } from "./vector/idVector.ts";
 import { decodeGeometryColumn } from "./decoding/geometryDecoder.ts";
-import { decodePropertyColumn } from "./decoding/propertyDecoder.ts";
+import { skipPropertyColumn } from "./decoding/propertyDecoder.ts";
 import { Int32ConstVector } from "./vector/constant/int32ConstVector.ts";
 import { Int64ConstVector } from "./vector/constant/int64ConstVector.ts";
 import type GeometryScaling from "./decoding/geometryScaling.ts";
@@ -30,7 +30,7 @@ import { decodeEmbeddedTileSetMetadata } from "./metadata/tileset/embeddedTilese
 import { hasStreamCount, isGeometryColumn, isLogicalIdColumn } from "./metadata/tileset/typeMap.ts";
 import type { StreamMetadata } from "./metadata/tile/streamMetadataDecoder.ts";
 import type { GeometryVector } from "./vector/geometry/geometryVector.ts";
-import type Vector from "./vector/vector.ts";
+import { LazyPropertyVectors } from "./vector/lazyPropertyVectors.ts";
 import type { GpuVector } from "./vector/geometry/gpuVector.ts";
 import { decodeVarintInt32 } from "./codecs/varint.ts";
 
@@ -87,6 +87,9 @@ export function scanLayerBlocks(tile: Uint8Array): LayerBlock[] {
  * Decodes a tile with embedded metadata (Tag 0x01 format).
  * This is the primary decoder function for MLT tiles.
  *
+ * A property column is decoded when it is first read, so `tile` must not change until then, and an error in the data
+ * of a column is thrown when that column is read.
+ *
  * @param tile The tile data to decode (will be decompressed if gzip-compressed)
  * @param geometryScaling Optional geometry scaling parameters
  * @param idWithinMaxSafeInteger If true, limits ID values to JavaScript safe integer range (53 bits)
@@ -103,7 +106,7 @@ export default function decodeTile(
     const featureTables: FeatureTable[] = [];
 
     while (offset.get() < tile.length) {
-        const { blockEnd, tag } = readBlockPrefix(tile, offset);
+        const { prefixStart: layerStart, blockEnd, tag } = readBlockPrefix(tile, offset);
         if (tag !== 1) {
             // Skip other block types, including v2 layers (tag 0x02), which this decoder cannot read yet
             offset.set(blockEnd);
@@ -115,7 +118,7 @@ export default function decodeTile(
 
         let idVector: IdVector | null = null;
         let geometryVector: GeometryVector | GpuVector | null = null;
-        const propertyVectors: Vector[] = [];
+        const propertyVectors = new LazyPropertyVectors(tile.subarray(layerStart, blockEnd));
         let numFeatures = 0;
 
         for (const columnMetadata of featureTableMetadata.columns) {
@@ -174,23 +177,9 @@ export default function decodeTile(
                     continue;
                 }
 
-                const propertyVector = decodePropertyColumn(
-                    tile,
-                    offset,
-                    columnMetadata,
-                    numStreams,
-                    numFeatures,
-                    undefined,
-                );
-                if (propertyVector) {
-                    if (Array.isArray(propertyVector)) {
-                        for (const property of propertyVector) {
-                            propertyVectors.push(property);
-                        }
-                    } else {
-                        propertyVectors.push(propertyVector);
-                    }
-                }
+                const start = offset.get() - layerStart;
+                propertyVectors.add({ metadata: columnMetadata, numStreams, numFeatures, start });
+                skipPropertyColumn(tile, offset, columnMetadata, numStreams);
             }
         }
 
