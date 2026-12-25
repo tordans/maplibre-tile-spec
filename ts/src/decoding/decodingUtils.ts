@@ -5,9 +5,10 @@ import { decodeStreamMetadata } from "../metadata/tile/streamMetadataDecoder.ts"
 import { unpackNullableBoolean, unpackNullable } from "./unpackNullableUtils.ts";
 import { decodeByteRle } from "../codecs/rle/byteRle.ts";
 
+/** Moves `offset` past the streams of a column, or to the end of the data if a corrupt count announces more. */
 export function skipColumn(numStreams: number, tile: Uint8Array, offset: IntWrapper) {
     //TODO: add size of column in Mlt for fast skipping
-    for (let i = 0; i < numStreams; i++) {
+    for (let i = 0; i < numStreams && offset.get() < tile.length; i++) {
         const streamMetadata = decodeStreamMetadata(tile, offset);
         offset.add(streamMetadata.byteLength);
     }

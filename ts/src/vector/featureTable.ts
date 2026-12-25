@@ -1,4 +1,5 @@
 import type { Geometry, GeometryVector } from "./geometry/geometryVector.ts";
+import type { LazyPropertyVectors } from "./lazyPropertyVectors.ts";
 import type Vector from "./vector.ts";
 import type { IdVector } from "./idVector.ts";
 import { Int32FlatVector } from "./flat/int32FlatVector.ts";
@@ -33,7 +34,7 @@ export default class FeatureTable {
         private readonly _name: string,
         private readonly _geometryVector: GeometryVector | GpuVector,
         private readonly _idVector?: IdVector,
-        private readonly _propertyVectors?: Vector[],
+        private readonly _propertyVectors?: Vector[] | LazyPropertyVectors,
         private readonly _extent = 4096,
         /** Whether features give 64-bit integer property values, nested ones included, as numbers rather than bigints. */
         private readonly _integersAsNumbers = false,
@@ -55,11 +56,18 @@ export default class FeatureTable {
         return this._geometryVector;
     }
 
+    /** The vectors of every property column, decoding those not read yet. */
     get propertyVectors(): Vector[] {
-        return this._propertyVectors ?? [];
+        const vectors = this._propertyVectors ?? [];
+        return Array.isArray(vectors) ? vectors : vectors.getAll();
     }
 
+    /** Returns the vector of one property, decoding only the column that holds it. */
     getPropertyVector(name: string): Vector | undefined {
+        if (this._propertyVectors && !Array.isArray(this._propertyVectors)) {
+            return this._propertyVectors.get(name);
+        }
+
         if (!this.propertyVectorsMap) {
             this.propertyVectorsMap = new Map(this.propertyVectors.map((vector) => [vector.name, vector]));
         }

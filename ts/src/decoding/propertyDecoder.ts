@@ -1,5 +1,6 @@
 import type IntWrapper from "./intWrapper.ts";
 import { type Column, ComplexType, type ScalarColumn, ScalarType } from "../metadata/tileset/tilesetMetadata.ts";
+import { hasStreamCount } from "../metadata/tileset/typeMap.ts";
 import type Vector from "../vector/vector.ts";
 import BitVector from "../vector/flat/bitVector.ts";
 import { decodeStreamMetadata, type RleEncodedStreamMetadata } from "../metadata/tile/streamMetadataDecoder.ts";
@@ -27,8 +28,8 @@ import {
 } from "./integerStreamDecoder.ts";
 import { Int32SequenceVector } from "../vector/sequence/int32SequenceVector.ts";
 import { Int64SequenceVector } from "../vector/sequence/int64SequenceVector.ts";
-import { decodeSharedDictionary, decodeString } from "./stringDecoder.ts";
-import { decodeMapPropertyColumn } from "./mapPropertyDecoder.ts";
+import { decodeSharedDictionary, decodeString, skipSharedDictionary } from "./stringDecoder.ts";
+import { decodeMapPropertyColumn, skipMapPropertyColumn } from "./mapPropertyDecoder.ts";
 
 export function decodePropertyColumn(
     data: Uint8Array,
@@ -63,6 +64,26 @@ export function decodePropertyColumn(
     }
 
     return decodeSharedDictionary(data, offset, columnMetadata, propertyColumnNames);
+}
+
+/**
+ * Moves `offset` past a property column, reading only the headers of its streams.
+ * A scalar column without a stream count has a data stream, after a present stream if it is nullable.
+ */
+export function skipPropertyColumn(
+    data: Uint8Array,
+    offset: IntWrapper,
+    columnMetadata: Column,
+    numStreams: number,
+): void {
+    if (columnMetadata.type === "scalarType") {
+        const presentAndDataStreams = columnMetadata.nullable ? 2 : 1;
+        skipColumn(hasStreamCount(columnMetadata) ? numStreams : presentAndDataStreams, data, offset);
+    } else if (columnMetadata.complexType.physicalType === ComplexType.MAP) {
+        skipMapPropertyColumn(data, offset, numStreams);
+    } else {
+        skipSharedDictionary(data, offset, columnMetadata.name, columnMetadata.complexType.children.length);
+    }
 }
 
 function decodeScalarPropertyColumn(
